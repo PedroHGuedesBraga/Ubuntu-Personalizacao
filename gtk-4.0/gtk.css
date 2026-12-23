@@ -1,0 +1,12 @@
+/* Translucidez para apps GTK4/libadwaita (Nautilus, Configurações, etc.)
+   Ajuste o último número (alfa): 0 = invisível, 1 = opaco. */
+@define-color window_bg_color    rgba(30, 30, 34, 0.70);
+@define-color view_bg_color      rgba(24, 24, 28, 0.55);
+@define-color headerbar_bg_color rgba(40, 40, 46, 0.60);
+@define-color headerbar_backdrop_color rgba(40, 40, 46, 0.50);
+@define-color sidebar_bg_color   rgba(36, 36, 42, 0.55);
+@define-color sidebar_backdrop_color rgba(36, 36, 42, 0.50);
+@define-color secondary_sidebar_bg_color rgba(36, 36, 42, 0.55);
+@define-color card_bg_color      rgba(255, 255, 255, 0.07);
+@define-color dialog_bg_color    rgba(34, 34, 40, 0.80);
+@define-color popover_bg_color   rgba(38, 38, 44, 0.85);

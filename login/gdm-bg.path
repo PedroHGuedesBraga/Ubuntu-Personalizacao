@@ -1,0 +1,10 @@
+[Unit]
+Description=Observa o wallpaper para atualizar o fundo do login
+
+[Path]
+PathModified=%h/.config/background
+PathChanged=%h/.config/dconf/user
+Unit=gdm-bg.service
+
+[Install]
+WantedBy=default.target

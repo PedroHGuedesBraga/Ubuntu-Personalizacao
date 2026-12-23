@@ -1,0 +1,6 @@
+[Unit]
+Description=Atualiza fundo desfocado do login
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/gdm-bg-update

@@ -1,0 +1,15 @@
+[org/gnome/desktop/interface]
+accent-color='blue'
+color-scheme='prefer-dark'
+cursor-theme='Adwaita'
+font-name='Ubuntu Sans 11'
+gtk-theme='Yaru-blue-dark'
+icon-theme='Yaru-blue-dark'
+
+[org/gnome/shell/extensions/dash-to-dock]
+dash-max-icon-size=44
+dock-position='BOTTOM'
+extend-height=true
+show-apps-at-top=true
+show-mounts=false
+show-trash=false

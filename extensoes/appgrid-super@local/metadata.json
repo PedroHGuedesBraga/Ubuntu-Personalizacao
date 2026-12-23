@@ -1,0 +1,7 @@
+{
+  "uuid": "appgrid-super@local",
+  "name": "Super abre a gaveta de apps",
+  "description": "Ao apertar SUPER, abre direto a gaveta de apps em vez da visao geral das janelas.",
+  "shell-version": ["50"],
+  "version": 1
+}

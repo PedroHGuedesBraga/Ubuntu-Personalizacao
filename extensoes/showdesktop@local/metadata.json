@@ -1,0 +1,7 @@
+{
+  "uuid": "showdesktop@local",
+  "name": "Mostrar area de trabalho",
+  "description": "Barrinha no canto direito da barra de tarefas (como no Windows): clique para minimizar tudo e ver a area de trabalho; clique de novo para restaurar.",
+  "shell-version": ["50"],
+  "version": 1
+}

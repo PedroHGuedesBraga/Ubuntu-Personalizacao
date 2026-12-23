@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Espera os downloads da Steam terminarem e desliga o PC.
+# Uso: steam-desligar            (Ctrl+C cancela)
+#      steam-desligar --teste    (faz tudo, menos desligar)
+
+STEAM="${STEAM_DIR:-$HOME/.steam/steam}"
+INTERVALO="${INTERVALO:-30}"     # segundos entre verificações
+CONFIRMA="${CONFIRMA:-4}"        # verificações seguidas sem download antes de desligar
+TESTE=0; [[ ${1:-} == --teste ]] && TESTE=1
+
+# impede o PC de suspender enquanto espera
+if [[ -z ${SEM_INIBIR:-} ]] && command -v gnome-session-inhibit >/dev/null; then
+    SEM_INIBIR=1 exec gnome-session-inhibit --inhibit suspend \
+        --reason "Esperando download da Steam" "$0" "$@"
+fi
+
+manifestos() {
+    local lib
+    { echo "$STEAM"
+      sed -n 's/.*"path"[[:space:]]*"\(.*\)".*/\1/p' "$STEAM/steamapps/libraryfolders.vdf"
+    } | while read -r lib; do
+        ls "$lib"/steamapps/appmanifest_*.acf 2>/dev/null
+    done | xargs -r -d '\n' realpath | sort -u
+}
+
+campo() { sed -n "s/.*\"$2\"[[:space:]]*\"\(.*\)\".*/\1/p" "$1" | head -n1; }
+
+declare -A vistos   # manifesto -> nome de cada jogo que vimos baixando
+calmo=0
+
+while true; do
+    ativos=()
+    while read -r m; do
+        flags=$(campo "$m" StateFlags)
+        # bit 1024 = atualização/download iniciado
+        if (( ${flags:-0} & 1024 )); then
+            vistos[$m]=$(campo "$m" name)
+            ativos+=("${vistos[$m]}")
+        fi
+    done < <(manifestos)
+
+    if (( ${#vistos[@]} == 0 )); then
+        echo "Nenhum download em andamento. Comece o download na Steam e rode de novo."
+        exit 1
+    fi
+
+    if (( ${#ativos[@]} )); then
+        calmo=0
+        printf '%s  esperando: %s\n' "$(date +%H:%M)" "$(IFS=,; echo "${ativos[*]}")"
+    else
+        # só vale se todos ficaram instalados (StateFlags 4); cancelado não desliga
+        for m in "${!vistos[@]}"; do
+            if [[ ! -f $m || $(campo "$m" StateFlags) != 4 ]]; then
+                echo "'${vistos[$m]}' não terminou de instalar (cancelado ou com erro). PC não será desligado."
+                notify-send "Steam: não vou desligar" "${vistos[$m]} não terminou de instalar." 2>/dev/null
+                exit 1
+            fi
+        done
+        (( ++calmo >= CONFIRMA )) && break
+        echo "$(date +%H:%M)  download concluído, confirmando ($calmo/$CONFIRMA)..."
+    fi
+    sleep "$INTERVALO"
+done
+
+echo "Downloads concluídos."
+if (( TESTE )); then
+    echo "[teste] o PC seria desligado agora."
+    exit 0
+fi
+
+zenity --question --title="Download concluído" --width=320 \
+    --text="A Steam terminou. O PC vai desligar em 60 segundos." \
+    --ok-label="Desligar agora" --cancel-label="Cancelar" --timeout=60
+case $? in
+    0|5) systemctl poweroff || gnome-session-quit --power-off --no-prompt ;;
+    *)   echo "Desligamento cancelado." ;;
+esac

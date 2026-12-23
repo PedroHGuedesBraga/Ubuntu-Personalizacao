@@ -1,0 +1,7 @@
+{
+  "uuid": "ocultar-app@local",
+  "name": "Ocultar app",
+  "description": "Botão direito no app: ocultar da grade ou mostrar de novo.",
+  "shell-version": ["50"],
+  "version": 1
+}

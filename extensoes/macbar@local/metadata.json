@@ -1,0 +1,7 @@
+{
+  "uuid": "macbar@local",
+  "name": "MacBar",
+  "description": "Barra superior estilo macOS: logo do Ubuntu com menu, nome do app em foco e clima ao lado do relogio.",
+  "shell-version": ["50"],
+  "version": 1
+}

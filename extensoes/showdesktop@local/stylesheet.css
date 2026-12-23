@@ -1,0 +1,10 @@
+.show-desktop-strip {
+    background-color: rgba(255, 255, 255, 0.04);
+    border-left: 1px solid rgba(255, 255, 255, 0.35);
+}
+.show-desktop-strip:hover {
+    background-color: rgba(255, 255, 255, 0.22);
+}
+.show-desktop-strip:active {
+    background-color: rgba(255, 255, 255, 0.35);
+}

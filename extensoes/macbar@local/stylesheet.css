@@ -1,0 +1,10 @@
+.macbar-app-label {
+  font-weight: bold;
+}
+.macbar-weather {
+  spacing: 4px;
+  margin-left: 10px;
+}
+.macbar-weather-icon {
+  icon-size: 16px;
+}

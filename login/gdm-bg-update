@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+# Gera o fundo desfocado da tela de login a partir do wallpaper atual.
+import subprocess, os, sys
+from urllib.parse import unquote, urlparse
+from PIL import Image, ImageFilter, ImageEnhance
+OUT = "/usr/local/share/gdm-bg/login.jpg"
+def g(k):
+    return subprocess.check_output(["gsettings","get","org.gnome.desktop.background",k],text=True).strip().strip("'")
+uri = g("picture-uri-dark")
+if not uri or uri == "''": uri = g("picture-uri")
+src = unquote(urlparse(uri).path)
+if not os.path.isfile(src): sys.exit(f"wallpaper nao encontrado: {src}")
+if not os.path.isdir(os.path.dirname(OUT)): sys.exit("rode antes o gdm-bg-install.sh")
+im = Image.open(src).convert("RGB")
+im.thumbnail((1920,1080))
+im = im.filter(ImageFilter.GaussianBlur(18))
+im = ImageEnhance.Brightness(im).enhance(0.6)
+im.save(OUT+".tmp", "JPEG", quality=88)
+os.chmod(OUT+".tmp", 0o644)
+os.replace(OUT+".tmp", OUT)

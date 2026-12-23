@@ -13,7 +13,7 @@ Ubuntu 26.04, Wayland.
 | `grub/asuka` | tema do GRUB |
 | `wallpapers` | plano de fundo |
 | `login` | fundo desfocado na tela de login (opcional) |
-| `scripts/steam-desligar` | desliga o PC quando a Steam termina de baixar |
+| `scripts/steam-desligar` | desliga, suspende ou avisa quando a Steam termina de baixar (abre um menu; veja `--help`) |
 
 ## Instalar
 

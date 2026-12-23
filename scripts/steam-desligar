@@ -1,18 +1,30 @@
 #!/usr/bin/env bash
-# Espera os downloads da Steam terminarem e desliga o PC.
-# Uso: steam-desligar            (Ctrl+C cancela)
-#      steam-desligar --teste    (faz tudo, menos desligar)
+# Espera os downloads da Steam terminarem e desliga (ou suspende) o PC.
+# Uso: steam-desligar                      (abre o menu)
+#      steam-desligar -j 3 -e 15 -a desligar
+#        -j N      quantos jogos esperar (0 = a fila toda)
+#        -e MIN    minutos esperando o próximo download começar
+#        -a AÇÃO   desligar | suspender | avisar
+#      --teste     faz tudo, menos a ação final
+# Ctrl+C cancela.
 
 STEAM="${STEAM_DIR:-$HOME/.steam/steam}"
-INTERVALO="${INTERVALO:-30}"     # segundos entre verificações
-CONFIRMA="${CONFIRMA:-4}"        # verificações seguidas sem download antes de desligar
-TESTE=0; [[ ${1:-} == --teste ]] && TESTE=1
+INTERVALO="${INTERVALO:-30}"   # segundos entre verificações
+MINUTO="${MINUTO:-60}"         # só para testes
 
-# impede o PC de suspender enquanto espera
-if [[ -z ${SEM_INIBIR:-} ]] && command -v gnome-session-inhibit >/dev/null; then
-    SEM_INIBIR=1 exec gnome-session-inhibit --inhibit suspend \
-        --reason "Esperando download da Steam" "$0" "$@"
-fi
+JOGOS= ESPERA= ACAO= TESTE=0
+ARGS=("$@")
+while (( $# )); do
+    case $1 in
+        -j) JOGOS=$2; shift ;;
+        -e) ESPERA=$2; shift ;;
+        -a) ACAO=$2; shift ;;
+        --teste) TESTE=1 ;;
+        -h|--help) sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 0 ;;
+        *) echo "Opção desconhecida: $1 (veja --help)"; exit 2 ;;
+    esac
+    shift
+done
 
 manifestos() {
     local lib
@@ -22,20 +34,70 @@ manifestos() {
         ls "$lib"/steamapps/appmanifest_*.acf 2>/dev/null
     done | xargs -r -d '\n' realpath | sort -u
 }
+campo() { sed -n "s/.*\"$2\"[[:space:]]*\"\(.*\)\".*/\1/p" "$1" 2>/dev/null | head -n1; }
+# Proton e runtimes atrasam o desligamento, mas não contam como jogo
+ferramenta() { [[ $1 == Proton* || $1 == "Steam Linux Runtime"* || $1 == Steamworks* ]]; }
+baixando() { local f; f=$(campo "$1" StateFlags); (( ${f:-0} & 1024 )); }
 
-campo() { sed -n "s/.*\"$2\"[[:space:]]*\"\(.*\)\".*/\1/p" "$1" | head -n1; }
+# pergunta VARIÁVEL "texto" padrão
+pergunta() {
+    local r
+    read -rp "$2 [$3]: " r || exit 1
+    printf -v "$1" '%s' "${r:-$3}"
+}
 
-declare -A vistos   # manifesto -> nome de cada jogo que vimos baixando
-calmo=0
+if [[ -z $JOGOS$ESPERA$ACAO ]]; then
+    echo "=== Steam: desligar depois de baixar ==="
+    echo "Baixando agora:"
+    achou=0
+    while read -r m; do
+        baixando "$m" && { echo "  - $(campo "$m" name)"; achou=1; }
+    done < <(manifestos)
+    (( achou )) || echo "  (nada)"
+    echo
+    pergunta JOGOS "Quantos jogos? (1, 2, 3... ou 0 para a fila toda)" 0
+    pergunta ESPERA "Depois de um terminar, esperar o próximo por quantos minutos?" 10
+    echo "Ao terminar:  1) desligar   2) suspender   3) só avisar"
+    pergunta ACAO "Escolha" 1
+fi
+JOGOS=${JOGOS:-0} ESPERA=${ESPERA:-10} ACAO=${ACAO:-desligar}
+case $ACAO in 1) ACAO=desligar ;; 2) ACAO=suspender ;; 3) ACAO=avisar ;; esac
+[[ $JOGOS =~ ^[0-9]+$ && $ESPERA =~ ^[0-9]+$ && $ACAO =~ ^(desligar|suspender|avisar)$ ]] \
+    || { echo "Valor inválido (veja --help)."; exit 2; }
+JOGOS=$((10#$JOGOS)) ESPERA=$((10#$ESPERA))
 
+# impede o PC de suspender enquanto espera (leva as escolhas junto)
+if [[ -z ${SEM_INIBIR:-} ]] && command -v gnome-session-inhibit >/dev/null; then
+    extra=(); (( TESTE )) && extra=(--teste)
+    SEM_INIBIR=1 exec gnome-session-inhibit --inhibit suspend --reason "Esperando download da Steam" \
+        "$0" -j "$JOGOS" -e "$ESPERA" -a "$ACAO" "${extra[@]}"
+fi
+
+declare -A inicio   # manifestos que já existiam e não estavam baixando
+declare -A vistos   # manifesto -> nome do que vimos baixando
+declare -A feitos   # manifesto -> nome do jogo concluído
+while read -r m; do baixando "$m" || inicio[$m]=1; done < <(manifestos)
+
+alvo="a fila toda"; (( JOGOS )) && alvo="$JOGOS jogo(s)"
+echo "Esperando $alvo; próximo em até $ESPERA min; ao final: $ACAO. Ctrl+C cancela."
+
+parado_desde=
 while true; do
     ativos=()
     while read -r m; do
-        flags=$(campo "$m" StateFlags)
-        # bit 1024 = atualização/download iniciado
-        if (( ${flags:-0} & 1024 )); then
-            vistos[$m]=$(campo "$m" name)
-            ativos+=("${vistos[$m]}")
+        nome=$(campo "$m" name)
+        if baixando "$m"; then
+            vistos[$m]=$nome
+            unset "feitos[$m]"
+            ativos+=("$nome")
+        elif [[ $(campo "$m" StateFlags) == 4 && -z ${feitos[$m]:-} ]] &&
+             [[ -n ${vistos[$m]:-} || -z ${inicio[$m]:-} ]]; then
+            vistos[$m]=$nome
+            if ! ferramenta "$nome"; then
+                feitos[$m]=$nome
+                echo "$(date +%H:%M)  terminou: $nome (${#feitos[@]}$( ((JOGOS)) && echo "/$JOGOS"))"
+                notify-send "Steam: download concluído" "$nome" 2>/dev/null
+            fi
         fi
     done < <(manifestos)
 
@@ -45,33 +107,47 @@ while true; do
     fi
 
     if (( ${#ativos[@]} )); then
-        calmo=0
-        printf '%s  esperando: %s\n' "$(date +%H:%M)" "$(IFS=,; echo "${ativos[*]}")"
+        parado_desde=
+        printf '%s  baixando: %s\n' "$(date +%H:%M)" "$(IFS=,; echo "${ativos[*]}")"
     else
-        # só vale se todos ficaram instalados (StateFlags 4); cancelado não desliga
+        # cancelado ou com erro nunca desliga
         for m in "${!vistos[@]}"; do
-            if [[ ! -f $m || $(campo "$m" StateFlags) != 4 ]]; then
-                echo "'${vistos[$m]}' não terminou de instalar (cancelado ou com erro). PC não será desligado."
-                notify-send "Steam: não vou desligar" "${vistos[$m]} não terminou de instalar." 2>/dev/null
+            if [[ $(campo "$m" StateFlags) != 4 ]]; then
+                echo "'${vistos[$m]}' não terminou de instalar (cancelado ou com erro). Nada será feito."
+                notify-send "Steam: não vou $ACAO" "${vistos[$m]} não terminou de instalar." 2>/dev/null
                 exit 1
             fi
         done
-        (( ++calmo >= CONFIRMA )) && break
-        echo "$(date +%H:%M)  download concluído, confirmando ($calmo/$CONFIRMA)..."
+        agora=$(date +%s)
+        parado_desde=${parado_desde:-$agora}
+        parado=$(( agora - parado_desde ))
+        # já bateu a quantidade: só confirma por 2 min; senão espera o próximo
+        limite=$(( ESPERA * MINUTO ))
+        (( JOGOS && ${#feitos[@]} >= JOGOS )) && limite=$(( 2 * MINUTO ))
+        (( parado >= limite )) && break
+        echo "$(date +%H:%M)  nada baixando; $ACAO em $(( (limite - parado + MINUTO - 1) / MINUTO )) min se não começar outro"
     fi
     sleep "$INTERVALO"
 done
 
-echo "Downloads concluídos."
+echo "Concluído: ${#feitos[@]} jogo(s)."
 if (( TESTE )); then
-    echo "[teste] o PC seria desligado agora."
+    echo "[teste] ação: $ACAO."
+    exit 0
+fi
+if [[ $ACAO == avisar ]]; then
+    zenity --info --title="Steam" --width=320 --text="Downloads concluídos." 2>/dev/null
     exit 0
 fi
 
-zenity --question --title="Download concluído" --width=320 \
-    --text="A Steam terminou. O PC vai desligar em 60 segundos." \
-    --ok-label="Desligar agora" --cancel-label="Cancelar" --timeout=60
+zenity --question --title="Downloads concluídos" --width=320 \
+    --text="O PC vai $ACAO em 60 segundos." \
+    --ok-label="Agora" --cancel-label="Cancelar" --timeout=60
 case $? in
-    0|5) systemctl poweroff || gnome-session-quit --power-off --no-prompt ;;
-    *)   echo "Desligamento cancelado." ;;
+    0|5) if [[ $ACAO == suspender ]]; then
+             systemctl suspend
+         else
+             systemctl poweroff || gnome-session-quit --power-off --no-prompt
+         fi ;;
+    *)   echo "Cancelado." ;;
 esac
